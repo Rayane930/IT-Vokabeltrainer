@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IT-Wortschatz – Leitner Karten</title>
+  <style>
+    :root {
+      --papier: #eef2f6;
+      --tinte: #1b2733;
+      --blau: #2456a6;
+      --blau-hell: #dbe6f6;
+      --gruen: #1f7a4d;
+      --rot: #b3372f;
+      --linie: #c5d0dc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--papier);
+      color: var(--tinte);
+      font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+    main { width: 100%; max-width: 520px; }
+    h1 { font-size: 1.4rem; margin: 0 0 4px; }
+    .untertitel { margin: 0 0 20px; color: #55667a; font-size: .95rem; }
+
+    .boxen { display: flex; gap: 8px; margin-bottom: 20px; }
+    .box {
+      flex: 1;
+      background: #fff;
+      border: 1px solid var(--linie);
+      border-radius: 6px;
+      padding: 8px 4px;
+      text-align: center;
+      font-size: .8rem;
+      color: #55667a;
+    }
+    .box strong { display: block; font-size: 1.3rem; color: var(--tinte); }
+    .box.gelernt { border-color: var(--gruen); }
+    .box.gelernt strong { color: var(--gruen); }
+
+    .info { display: flex; justify-content: space-between; font-size: .9rem; margin-bottom: 8px; color: #55667a; }
+
+    #karte {
+      background: #fff;
+      border: 1px solid var(--linie);
+      border-radius: 10px;
+      padding: 32px 24px;
+      min-height: 260px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    #de { font-size: 1.8rem; margin: 0; }
+    #rueck { margin-top: 20px; border-top: 1px solid var(--linie); padding-top: 16px; }
+    #en { font-size: 1.2rem; margin: 0 0 6px; color: var(--blau); }
+    #ar { font-size: 1.4rem; margin: 0 0 12px; font-family: "Segoe UI", Tahoma, Arial, sans-serif; }
+    #beispiel { margin: 0; font-style: italic; color: #55667a; }
+
+    .aktionen { margin-top: 16px; display: flex; gap: 10px; }
+    button {
+      flex: 1;
+      padding: 14px;
+      font-size: 1rem;
+      border-radius: 8px;
+      border: 2px solid var(--blau);
+      background: var(--blau);
+      color: #fff;
+      cursor: pointer;
+    }
+    button:hover { filter: brightness(1.08); }
+    button:focus-visible { outline: 3px solid var(--blau-hell); outline-offset: 2px; }
+    #ja { background: var(--gruen); border-color: var(--gruen); }
+    #nein { background: var(--rot); border-color: var(--rot); }
+    button.leise {
+      background: transparent;
+      color: #55667a;
+      border: 1px solid var(--linie);
+      font-size: .85rem;
+      padding: 8px;
+      flex: none;
+      margin-top: 24px;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>IT-Wortschatz</h1>
+    <p class="untertitel">Leitner-System: 1 – 3 – 7 Tage</p>
+
+    <div class="boxen" id="boxen"></div>
+
+    <div class="info">
+      <span id="faellig"></span>
+      <span id="gesamt"></span>
+    </div>
+
+    <div id="karte">
+      <h2 id="de"></h2>
+      <div id="rueck" hidden>
+        <p id="en"></p>
+        <p id="ar" dir="rtl" lang="ar"></p>
+        <p id="beispiel"></p>
+      </div>
+    </div>
+
+    <div class="aktionen">
+      <button id="zeigen">Antwort zeigen</button>
+    </div>
+    <div class="aktionen" id="bewertung" hidden>
+      <button id="nein">Nicht gewusst</button>
+      <button id="ja">Gewusst</button>
+    </div>
+
+    <button class="leise" id="reset">Fortschritt zurücksetzen</button>
+  </main>
+
+  <script src="daten.js"></script>
+  <script src="leitner.js"></script>
+  <script>
+    const SPEICHER = "leitner-karten-v1";
+    const heute = heuteText();
+    const el = (id) => document.getElementById(id);
+
+    function laden() {
+      let roh = null;
+      try { roh = JSON.parse(localStorage.getItem(SPEICHER)); } catch (e) {}
+      if (!Array.isArray(roh)) {
+        roh = STARTKARTEN.map((k) => neueKarte(k, heute));
+      }
+      return roh.map((k) => karteBereinigen(k, heute)).filter(Boolean);
+    }
+
+    function speichern() {
+      try { localStorage.setItem(SPEICHER, JSON.stringify(karten)); } catch (e) {}
+    }
+
+    let karten = laden();
+    let warteschlange = mischen(faelligeKarten(karten, heute));
+    let aktuell = null;
+
+    function zeigeStatistik() {
+      const s = statistik(karten, heute);
+      el("boxen").innerHTML = s.proBox
+        .map((n, i) =>
+          '<div class="box' + (i === MAX_BOX - 1 ? " gelernt" : "") + '">' +
+          "<strong>" + n + "</strong>Box " + (i + 1) + "</div>")
+        .join("");
+      el("faellig").textContent = "Heute noch fällig: " + warteschlange.length + (aktuell ? " (+1)" : "");
+      el("gesamt").textContent = "Karten gesamt: " + s.gesamt;
+    }
+
+    function naechste() {
+      aktuell = warteschlange.shift() || null;
+      el("rueck").hidden = true;
+      el("bewertung").hidden = true;
+      if (!aktuell) {
+        el("de").textContent = "Fertig für heute!";
+        el("zeigen").hidden = true;
+        zeigeStatistik();
+        return;
+      }
+      el("zeigen").hidden = false;
+      el("de").textContent = aktuell.de;
+      el("en").textContent = aktuell.en;
+      el("ar").textContent = aktuell.ar;
+      el("beispiel").textContent = aktuell.beispiel;
+      zeigeStatistik();
+    }
+
+    el("zeigen").onclick = () => {
+      el("rueck").hidden = false;
+      el("bewertung").hidden = false;
+      el("zeigen").hidden = true;
+    };
+
+    function antworten(gewusst) {
+      if (!aktuell) return;
+      const neu = bewerten(aktuell, gewusst, heute);
+      karten = karten.map((k) => (k.id === neu.id ? neu : k));
+      speichern();
+      naechste();
+    }
+    el("ja").onclick = () => antworten(true);
+    el("nein").onclick = () => antworten(false);
+
+    el("reset").onclick = () => {
+      if (!confirm("Fortschritt wirklich löschen?")) return;
+      try { localStorage.removeItem(SPEICHER); } catch (e) {}
+      karten = laden();
+      warteschlange = mischen(faelligeKarten(karten, heute));
+      el("zeigen").hidden = false;
+      naechste();
+    };
+
+    naechste();
+  </script>
+</body>
+</html>
